@@ -300,11 +300,11 @@
             onScanSuccess(barcodeText);
         }
 
-        function onScanSuccess(barcodeText) {
+                function onScanSuccess(barcodeText) {
             document.getElementById("scanned-code").innerText = "已讀取條碼: " + barcodeText;
             document.getElementById("match-result").style.display = "block";
             document.getElementById("match-result").className = "loading";
-            document.getElementById("match-result").innerText = "正在連線 Google Sheet 比對中...";
+            document.getElementById("match-result").innerText = "查詢中...";
 
             fetch(`${GAS_URL}?barcode=${encodeURIComponent(barcodeText)}`)
                 .then(response => response.json()) 
@@ -313,11 +313,13 @@
                         document.getElementById("match-result").style.display = "none"; 
                         document.getElementById("info-display").style.display = "block"; 
                         
+                        // 1. 填入品名（B欄）
                         document.getElementById("col-b").innerText = data.columnB; 
                         
+                        // 2. 🌟 修正這裡：將 col-d 改為 col-c，才能正確對應到 HTML 的定價欄位
                         let price = data.columnC; 
                         if(!isNaN(price) && price !== "—" && price !== "") {
-                            document.getElementById("col-d").innerText = "NT$ " + Number(price).toLocaleString();
+                            document.getElementById("col-c").innerText = "NT$ " + Number(price).toLocaleString();
                         } else {
                             document.getElementById("col-c").innerText = price; 
                         }
@@ -334,6 +336,7 @@
                     document.getElementById("retry-btn").style.display = "block";
                 });
         }
+
 
         window.onload = function() {
             initScanner();
