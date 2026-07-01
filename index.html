@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>條碼比對</title>
+    <script src="https://unpkg.com/@zxing/library@0.19.1/umd/index.min.js"></script>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            text-align: center;
+            margin: 20px;
+            background-color: #f4f4f9;
+            color: #333;
+        }
+        /* 視訊外框 */
+        #scanner-container {
+            width: 100%;
+            max-width: 500px;
+            margin: 0 auto;
+            position: relative;
+            background: #000;
+            border: 2px solid #333;
+            border-radius: 8px;
+            overflow: hidden;
+            aspect-ratio: 4 / 3; /* 固定比例，防止畫面變形 */
+        }
+        /* 原生視訊畫面 */
+        #video {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+        /* 輔助掃描線（視覺引導） */
+        .scan-laser {
+            position: absolute;
+            top: 50%;
+            left: 5%;
+            width: 90%;
+            height: 2px;
+            background-color: #00ff00;
+            box-shadow: 0 0 8px #00ff00;
+            transform: translateY(-50%);
+            animation: laserAnimate 2s infinite linear;
+        }
+        @keyframes laserAnimate {
+            0% { top: 20%; }
+            50% { top: 80%; }
+            100% { top: 20%; }
+        }
+        /* 權限/手動開啟按鈕 */
+        .btn-green {
+            background-color: #28a745;
+            color: white;
+            padding: 12px 20px;
+            font-size: 1.1em;
+            font-weight: bold;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            margin: 15px 0;
+        }
+        #result-box {
+            margin-top: 20px;
+            padding: 15px;
+            border-radius: 8px;
+            background-color: #fff;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            display: inline-block;
+            width: 100%;
+            max-width: 460px;
+            box-sizing: border-box;
+            text-align: left;
+        }
+        #result-box h3 {
+            text-align: center;
+            margin-top: 0;
+        }
+        .data-row {
+            margin: 10px 0;
+            font-size: 1.1em;
+            border-bottom: 1px dashed #eee;
+            padding-bottom: 5px;
+        }
+        .label {
+            font-weight: bold;
+            color: #555;
+            display: inline-block;
+            width: 70px;
+        }
+        .value {
+            color: #222;
+            word-break: break-all;
+        }
+        #col-c {
+            color: #e53e3e; 
+            font-weight: bold;
+        }
+        .loading {
+            color: #666;
+            font-style: italic;
+            text-align: center;
+        }
+        .error {
+            color: #d32f2f;
+            font-weight: bold;
+            text-align: center;
+        }
+        .btn-scanAgain {
+            display: none;
+            width: 100%;
+            padding: 12px;
+            margin-top: 15px;
+            background-color: #1a73e8;
+            color: white;
+            border: none;
+            border-radius: 6px;
+            font-size: 1.1em;
+            font-weight: bold;
+            cursor: pointer;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        .btn-scanAgain:active {
+            background-color: #1557b0;
+        }
+
+        /* 🆕 新增：操作溫馨提示區塊的樣式 */
+        .tips-box {
+            max-width: 460px;
+            margin: 15px auto;
+            padding: 12px;
+            background-color: #e8f4fd;
+            border-left: 4px solid #1a73e8;
+            border-radius: 4px;
+            text-align: left;
+            font-size: 0.9em;
+            line-height: 1.5;
+            color: #2c5282;
+        }
+        .tips-box ul {
+            margin: 5px 0 0 0;
+            padding-left: 20px;
+        }
+        .tips-box li {
+            margin-bottom: 3px;
+        }
+
+        /* 🆕 新增：手動輸入區塊樣式 */
+        .manual-container {
+            margin-top: 15px;
+            border-top: 1px solid #eee;
+            padding-top: 15px;
+            text-align: center;
+        }
+        .input-number {
+            padding: 10px;
+            width: 55%;
+            font-size: 1em;
+            border: 1px solid #cbd5e0;
+            border-radius: 6px;
+            outline: none;
+            text-align: center;
+            box-sizing: border-box;
+        }
+        .input-number:focus {
+            border-color: #1a73e8;
+            box-shadow: 0 0 4px rgba(26, 115, 232, 0.2);
+        }
+        .btn-submit {
+            padding: 10px 16px;
+            background-color: #4a5568;
+            color: white;
+            border: none;
+            border-radius: 6px;
+            font-size: 1em;
+            font-weight: bold;
+            cursor: pointer;
+            margin-left: 5px;
+            box-sizing: border-box;
+        }
+        .btn-submit:active {
+            background-color: #2d3748;
+        }
+    </style>
+</head>
+<body>
+
+    <h2>條碼比對</h2>
+    
+    <button id="start-camera-btn" class="btn-green" onclick="initScanner()">📷 點此開啟相機權限</button>
+
+    <div id="tips-area" class="tips-box">
+        <strong>💡 提高辨識成功率小技巧：</strong>
+        <ul>
+            <li><strong>防反光折射</strong>：請勿將鏡頭直正對準條碼。將手機或商品<strong>稍微傾斜 15~30 度角</strong>，避開強烈日光燈反光點，辨識速度會極快！</li>
+            <li><strong>拉遠再拉近</strong>：若包裝為亮面塑膠或亮面貼紙，建議將手機往後退約 30 公分，再慢慢向前靠近對焦。</li>
+            <li><strong>均勻陰影</strong>：反光太強時，可用手部或身體稍微遮擋燈光，使條碼處於均勻陰影中。</li>
+        </ul>
+    </div>
+
+    <div id="scanner-container" style="display: none;">
+        <video id="video"></video>
+        <div class="scan-laser"></div>
+    </div>
+    
+    <div id="result-box">
+        <h3>比對結果</h3>
+        <p id="scanned-code" style="text-align: center; color: #666;">等待掃描...</p>
+        
+        <div id="info-display" style="display: none;">
+            <div class="data-row"><span class="label">品名：</span><span id="col-b" class="value">—</span></div>
+            <div class="data-row"><span class="label">定價：</span><span id="col-c" class="value">—</span></div>
+        </div>
+
+        <p id="match-result">—</p>
+        
+        <button id="retry-btn" class="btn-scanAgain" onclick="startScanner()">重新掃描</button>
+
+        <div class="manual-container">
+            <p style="font-size: 0.85em; color: #718096; margin: 0 0 8px 0;">無法掃描？試試手動輸入條碼</p>
+            <input 
+                type="text" 
+                id="manual-barcode-input" 
+                inputmode="numeric" 
+                pattern="[0-9]*" 
+                placeholder="請輸入條碼數字" 
+                class="input-number"
+            >
+            <button onclick="submitManualBarcode()" class="btn-submit">查詢</button>
+        </div>
+    </div>
+
+    <script>
+        const GAS_URL = "https://script.google.com/macros/s/AKfycbwAUx-jUP90lBMAowV7pxEs882-6uwsjqfgosV04J7Z0sxzJuRyolv2bkXId3E0s83KGg/exec"; 
+        
+        const codeReader = new ZXing.BrowserMultiFormatReader();
+        let selectedDeviceId = null;
+
+        function initScanner() {
+            document.getElementById("start-camera-btn").style.display = "none";
+            document.getElementById("scanner-container").style.display = "block";
+            
+            codeReader.listVideoInputDevices()
+                .then((videoInputDevices) => {
+                    const backCamera = videoInputDevices.find(device => 
+                        device.label.toLowerCase().includes('back') || 
+                        device.label.toLowerCase().includes('environment')
+                    );
+                    
+                    selectedDeviceId = backCamera ? backCamera.deviceId : videoInputDevices[0].deviceId;
+                    startScanner();
+                })
+                .catch((err) => {
+                    console.error(err);
+                    alert("無法取得相機權限，請確認是否使用 HTTPS 或是已開啟瀏覽器相機授權。");
+                    document.getElementById("start-camera-btn").style.display = "block";
+                    document.getElementById("scanner-container").style.display = "none";
+                });
+        }
+
+        function startScanner() {
+            document.getElementById("retry-btn").style.display = "none";
+            document.getElementById("scanned-code").innerText = "請將條碼對準相機...";
+            document.getElementById("info-display").style.display = "none";
+            document.getElementById("match-result").style.display = "block";
+            document.getElementById("match-result").innerText = "—";
+            document.getElementById("match-result").className = "";
+            document.getElementById("scanner-container").style.display = "block";
+            document.getElementById("manual-barcode-input").value = ""; // 清空手動輸入框
+
+            codeReader.decodeFromVideoDevice(selectedDeviceId, 'video', (result, err) => {
+                if (result) {
+                    codeReader.reset(); 
+                    document.getElementById("scanner-container").style.display = "none";
+                    onScanSuccess(result.text);
+                }
+                if (err && !(err instanceof ZXing.NotFoundException)) {
+                    console.error(err);
+                }
+            });
+        }
+
+        // 🆕 新增：處理手動輸入送出的功能
+        function submitManualBarcode() {
+            let barcodeText = document.getElementById("manual-barcode-input").value.trim();
+            if (barcodeText === "") {
+                alert("請先輸入條碼數字！");
+                return;
+            }
+            
+            // 關閉相機視訊，節省手機效能
+            codeReader.reset();
+            document.getElementById("scanner-container").style.display = "none";
+            
+            // 收起手機鍵盤
+            document.getElementById("manual-barcode-input").blur();
+            
+            // 直接借用原本的成功處理流程送去比對
+            onScanSuccess(barcodeText);
+        }
+
+        function onScanSuccess(barcodeText) {
+            document.getElementById("scanned-code").innerText = "已讀取條碼: " + barcodeText;
+            document.getElementById("match-result").style.display = "block";
+            document.getElementById("match-result").className = "loading";
+            document.getElementById("match-result").innerText = "正在連線 Google Sheet 比對中...";
+
+            fetch(`${GAS_URL}?barcode=${encodeURIComponent(barcodeText)}`)
+                .then(response => response.json()) 
+                .then(data => {
+                    if (data.status === "success") {
+                        document.getElementById("match-result").style.display = "none"; 
+                        document.getElementById("info-display").style.display = "block"; 
+                        
+                        document.getElementById("col-b").innerText = data.columnB; 
+                        
+                        let price = data.columnC; 
+                        if(!isNaN(price) && price !== "—" && price !== "") {
+                            document.getElementById("col-d").innerText = "NT$ " + Number(price).toLocaleString();
+                        } else {
+                            document.getElementById("col-c").innerText = price; 
+                        }
+                    } else {
+                        document.getElementById("match-result").className = "error";
+                        document.getElementById("match-result").innerText = "找不到此條碼的資料";
+                    }
+                    document.getElementById("retry-btn").style.display = "block";
+                })
+                .catch(error => {
+                    console.error("Error:", error);
+                    document.getElementById("match-result").className = "error";
+                    document.getElementById("match-result").innerText = "連線發生錯誤，請稍後再試";
+                    document.getElementById("retry-btn").style.display = "block";
+                });
+        }
+
+        window.onload = function() {
+            initScanner();
+        };
+    </script>
+</body>
+</html>
